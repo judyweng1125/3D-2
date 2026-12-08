@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>咖啡豆產銷流程 3D 雙層微縮世界地圖 v2.0（海島港口版）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  body { overflow: hidden; background: #0f172a; color: #f8fafc; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  /* 左上角標題與地形判定面板 */
+  .hud-top-left {
+    position: fixed; top: 14px; left: 14px; z-index: 20;
+    background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 14px;
+    padding: 12px 16px; max-width: 360px; box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+  }
+  .hud-title { font-size: 16px; font-weight: 700; color: #fbbf24; display: flex; align-items: center; gap: 8px; }
+  .hud-sub { font-size: 12px; color: #cbd5e1; margin-top: 4px; line-height: 1.45; }
+  .terrain-badge {
+    display: inline-block; margin-top: 8px; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; background: rgba(14, 165, 233, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc;
+  }
+
+  /* 右上角控制列：三時段 + 全域樓層切換 + 地標選單 */
+  .hud-top-right {
+    position: fixed; top: 14px; right: 14px; z-index: 20;
+    display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+  }
+  .control-group {
+    background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px;
+    padding: 6px; display: flex; gap: 4px; align-items: center;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+  }
+  .group-label { font-size: 11px; color: #94a3b8; padding: 0 6px; font-weight: 600; }
+  .btn {
+    border: 1px solid transparent; background: rgba(30, 41, 59, 0.8); color: #e2e8f0;
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.18s ease;
+  }
+  .btn:hover { background: rgba(51, 65, 85, 0.95); }
+  .btn.active { background: #f59e0b; color: #0f172a; border-color: #fde68a; }
+  .btn.floor-btn.active { background: #38bdf8; color: #0f172a; border-color: #bae6fd; }
+  select.loc-select {
+    background: rgba(30, 41, 59, 0.95); color: #f8fafc; border: 1px solid rgba(148,163,184,0.3);
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none; cursor: pointer;
+  }
+
+  /* 左下角載具與操作指南 */
+  .hud-bottom-left {
+    position: fixed; bottom: 14px; left: 14px; z-index: 20;
+    background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px;
+    padding: 10px 14px; font-size: 11.5px; color: #cbd5e1; line-height: 1.5;
+  }
+  .vehicle-row { display: flex; gap: 5px; margin-bottom: 6px; }
+  .v-btn {
+    padding: 4px 8px; border-radius: 7px; border: 1px solid rgba(148,163,184,0.3);
+    background: rgba(30,41,59,0.85); color: #e2e8f0; font-size: 11px; cursor: pointer;
+  }
+  .v-btn.active { background: #10b981; color: #06281e; font-weight: 700; border-color: #6ee7b7; }
+
+  /* 右側地標資訊與教材證據抽屜 */
+  .info-card {
+    position: fixed; right: 14px; bottom: 14px; width: 390px; max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 165px); overflow-y: auto; z-index: 25;
+    background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(14px);
+    border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 16px;
+    padding: 16px; box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+    display: none;
+  }
+  .info-card.open { display: block; animation: slideUp 0.2s ease-out; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .card-id { font-size: 11px; font-weight: 700; color: #fbbf24; letter-spacing: 0.05em; }
+  .card-title { font-size: 18px; font-weight: 800; color: #fff; margin-top: 2px; }
+  .card-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  .close-btn {
+    background: rgba(51, 65, 85, 0.8); border: none; color: #cbd5e1;
+    width: 28px; height: 28px; border-radius: 8px; cursor: pointer; font-size: 15px;
+  }
+  .close-btn:hover { background: #ef4444; color: #fff; }
+  .card-desc { font-size: 13px; color: #e2e8f0; margin-top: 10px; line-height: 1.55; }
+
+  /* 建築專屬樓層頁籤 */
+  .floor-tabs { display: flex; gap: 6px; margin-top: 12px; background: rgba(30,41,59,0.7); padding: 4px; border-radius: 10px; }
+  .floor-tab {
+    flex: 1; text-align: center; padding: 6px 4px; font-size: 12px; font-weight: 700;
+    border-radius: 7px; cursor: pointer; color: #cbd5e1; border: none; background: transparent;
+  }
+  .floor-tab.active { background: #38bdf8; color: #0f172a; }
+  .floor-detail-box {
+    margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(56, 189, 248, 0.3);
+    font-size: 12.5px; line-height: 1.55; color: #e2e8f0;
+  }
+  .connector-tag {
+    display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 6px;
+    background: rgba(251, 191, 36, 0.18); color: #fcd34d; font-size: 11px; font-weight: 600;
+  }
+
+  /* 教材原句證據區塊 */
+  .evidence-box {
+    margin-top: 12px; padding: 11px 12px; border-radius: 10px;
+    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.38);
+  }
+  .evidence-title { font-size: 12.5px; font-weight: 800; color: #6ee7b7; margin-bottom: 6px; }
+  .quote-item {
+    font-size: 12px; color: #ecfdf5; background: rgba(6, 78, 59, 0.45);
+    border-left: 3px solid #10b981; padding: 6px 9px; border-radius: 4px;
+    margin-bottom: 6px; line-height: 1.5;
+  }
+  .rel-list { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
+  .rel-pill {
+    display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 700;
+    background: rgba(245, 158, 11, 0.22); color: #fbbf24; margin-right: 4px;
+  }
+  .teleport-btn {
+    width: 100%; margin-top: 12px; padding: 9px; border-radius: 10px; border: none;
+    background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a;
+    font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="worldCanvas"></canvas>
+
+<!-- 左上角標題與地形判定說明 -->
+<div class="hud-top-left">
+  <div class="hud-title">☕ 咖啡豆產銷流程｜3D 雙層微縮世界</div>
+  <div class="hud-sub">點擊任一雙層建築或標籤，可切樓層剖視室內樓梯與設備，並高亮相連有向動詞箭頭與教材原句證據。</div>
+  <div class="terrain-badge" id="terrainBadge">地形來源：架構對照模式（海島港口版｜共享核心節點）</div>
+</div>
+
+<!-- 右上角時段、樓層切換與地標快速跳轉 -->
+<div class="hud-top-right">
+  <div class="control-group">
+    <span class="group-label">🕒 時段</span>
+    <button class="btn time-btn active" data-time="07:00">07:00 晨間</button>
+    <button class="btn time-btn" data-time="13:00">13:00 午間</button>
+    <button class="btn time-btn" data-time="21:00">21:00 夜間</button>
+  </div>
+  <div class="control-group">
+    <span class="group-label">🏢 樓層剖視</span>
+    <button class="btn floor-btn active" data-floor="all">全部樓層</button>
+    <button class="btn floor-btn" data-floor="1">1F 一樓</button>
+    <button class="btn floor-btn" data-floor="2">2F 二樓</button>
+  </div>
+  <div class="control-group">
+    <span class="group-label">📍 地標</span>
+    <select class="loc-select" id="locationSelect">
+      <option value="">-- 檢視全部產銷路線 --</option>
+    </select>
+  </div>
+</div>
+
+<!-- 左下角探索操作與載具 -->
+<div class="hud-bottom-left">
+  <div class="vehicle-row">
+    <button class="v-btn active" data-mode="walk">🚶 走路</button>
+    <button class="v-btn" data-mode="bike">🚲 腳踏車</button>
+    <button class="v-btn" data-mode="scooter">🛵 機車</button>
+    <button class="v-btn" data-mode="car">🚗 貨車/汽車</button>
+  </div>
+  <div>🖱️ 左鍵拖曳旋轉視角 ｜ 滾輪縮放 ｜ 點擊建築查看雙層與教材原句</div>
+  <div>⌨️ WASD / 方向鍵移動 ｜ Shift 加速 ｜ 觀察船隻靠港與員工上下樓梯</div>
+</div>
+
+<!-- 右下角地標資訊與教材原句證據卡片 -->
+<div class="info-card" id="infoCard">
+  <div class="card-header">
+    <div>
+      <div class="card-id" id="cardId">NODE 01</div>
+      <div class="card-title" id="cardTitle">山區咖啡園</div>
+      <div class="card-sub" id="cardSub">海拔產區｜鮮果採收與育苗</div>
+    </div>
+    <button class="close-btn" id="closeCardBtn" title="關閉並還原視圖">✕</button>
+  </div>
+  <div class="card-desc" id="cardDesc"></div>
+
+  <!-- 該建築專屬樓層切換頁籤 -->
+  <div class="floor-tabs" id="cardFloorTabs">
+    <button class="floor-tab active" data-cfloor="all">🏢 雙層全覽</button>
+    <button class="floor-tab" data-cfloor="1">1F 一樓空間</button>
+    <button class="floor-tab" data-cfloor="2">2F 二樓空間</button>
+  </div>
+  <div class="floor-detail-box" id="floorDetailBox"></div>
+
+  <!-- 教材原句證據區塊 -->
+  <div class="evidence-box">
+    <div class="evidence-title">📖 教材原句證據</div>
+    <div id="quotesContainer"></div>
+    <div class="rel-list" id="relationsContainer"></div>
+  </div>
+
+  <button class="teleport-btn" id="teleportBtn">🚀 瞬移至建築正門道路</button>
+</div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. 核心教材與地圖資料規格 (MAP_SPEC - 海島港口版，與陸地版共享 100% 概念與關係)
+ * ============================================================================
+ */
+const WORLD_CONFIG = {
+  title: "咖啡豆產銷流程 3D 雙層微縮世界",
+  terrainType: "island", // 'island' 環海港口海島 | 'land' 連續道路陸地
+  terrainReason: "地形來源：架構對照模式（海島港口版｜共享核心節點與雙層建築）",
+  islandRadiusX: 98,
+  islandRadiusZ: 82
+};
+
+const locationsData = [
+  {
+    id: "01",
+    name: "山區咖啡園",
+    sub: "海拔產區｜成熟果實採收與育苗",
+    desc: "位於島嶼北側山坡高地，農民於晨間採收紅潤成熟的咖啡櫻桃果實，並透過室內雙跑樓梯連通二樓育苗與海拔微氣候觀測台。",
+    x: -44, z: -42,
+    w: 22, d: 18,
+    teleportPos: { x: -30, z: -32 },
+    lookAt: { x: -44, z: -42 },
+    roofColor: "#15803d",
+    wallColor: "#854d0e",
+    sourceQuotes: [
+      "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+    ],
+    floors: [
+      {
+        level: 1,
+        label: "1F 鮮果採收與分級集貨棚",
+        connectorType: "雙跑木構樓梯（貫通 1F ↔ 2F）",
+        summary: "農民將剛採下的成熟紅果倒入分級篩網與竹籃，集中裝載準備送往山腳處理廠。",
+        quote: "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+      },
+      {
+        level: 2,
+        label: "2F 咖啡樹苗溫室與產區觀測台",
+        connectorType: "雙跑木構樓梯（貫通 1F ↔ 2F）",
+        summary: "沿室內木梯上二樓，培育咖啡幼苗並監測山區日照與濕度變化。",
+        quote: "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+      }
+    ]
+  },
+  {
+    id: "02",
+    name: "山腳水洗處理廠",
+    sub: "初級加工｜去除果皮、日曬乾燥與裝袋",
+    desc: "座落於山腳幹道旁，一樓進行鮮果去皮與水洗發酵，二樓設有高架透光日曬棚，乾燥完成後將生豆裝入麻袋。",
+    x: -42, z: 14,
+    w: 24, d: 18,
+    teleportPos: { x: -24, z: 14 },
+    lookAt: { x: -42, z: 14 },
+    roofColor: "#0284c7",
+    wallColor: "#e2e8f0",
+    sourceQuotes: [
+      "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。",
+      "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+    ],
+    floors: [
+      {
+        level: 1,
+        label: "1F 鮮果去皮機與水洗發酵槽",
+        connectorType: "鋼構雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "接收山區送來的咖啡果實，以去皮機剝除果皮與果膠，並在水洗槽中清洗分選。",
+        quote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+      },
+      {
+        level: 2,
+        label: "2F 屋頂高架日曬場與生豆裝袋區",
+        connectorType: "鋼構雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "工人沿鋼梯將水洗豆搬上二樓通風日曬床翻曬乾燥，達標後裝入麻袋準備外運。",
+        quote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+      }
+    ]
+  },
+  {
+    id: "03",
+    name: "跨區轉運與港口物流站",
+    sub: "集散樞紐｜生豆麻袋倉儲與跨區運輸",
+    desc: "連接產區幹道與海島碼頭棧橋的轉運中心，負責將處理廠裝袋的生豆透過貨車與接駁船運往市區烘焙工坊。",
+    x: -6, z: 42,
+    w: 24, d: 18,
+    teleportPos: { x: -6, z: 24 },
+    lookAt: { x: -6, z: 42 },
+    roofColor: "#d97706",
+    wallColor: "#cbd5e1",
+    sourceQuotes: [
+      "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。（依教材運往市區動線建立之轉運樞紐）"
+    ],
+    floors: [
+      {
+        level: 1,
+        label: "1F 生豆麻袋倉儲與貨車/碼頭裝卸區",
+        connectorType: "透明玻璃升降電梯 + 側邊樓梯（貫通 1F ↔ 2F）",
+        summary: "堆疊來自水洗廠的生豆麻袋，銜接道路貨車與港口棧橋貨輪進行跨區調運。",
+        quote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+      },
+      {
+        level: 2,
+        label: "2F 物流調度中心與生豆含水率檢驗室",
+        connectorType: "透明玻璃升降電梯 + 側邊樓梯（貫通 1F ↔ 2F）",
+        summary: "調度員檢視生豆批次與運輸班表，確保生豆準時送達市區烘焙工坊。",
+        quote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+      }
+    ]
+  },
+  {
+    id: "04",
+    name: "市區烘焙工坊",
+    sub: "風味轉化｜依風味需求烘焙與熟豆出貨",
+    desc: "位於市區核心街區，一樓配置大型熱風烘焙機與冷卻盤，二樓為烘焙師杯測風味與熟豆包裝出貨室。",
+    x: 38, z: 16,
+    w: 24, d: 18,
+    teleportPos: { x: 20, z: 16 },
+    lookAt: { x: 38, z: 16 },
+    roofColor: "#b45309",
+    wallColor: "#78350f",
+    sourceQuotes: [
+      "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。",
+      "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+    ],
+    floors: [
+      {
+        level: 1,
+        label: "1F 生豆入庫與專業熱風烘焙機房",
+        connectorType: "工業風雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "烘焙師精準控溫進行淺焙至深焙曲線烘焙，並於冷卻盤快速降溫鎖住香氣。",
+        quote: "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+      },
+      {
+        level: 2,
+        label: "2F 風味杯測實驗室與熟豆包裝區",
+        connectorType: "工業風雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "烘焙師沿樓梯上二樓進行杯測品管，依各門市風味需求裝袋交由貨車配送。",
+        quote: "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+      }
+    ]
+  },
+  {
+    id: "05",
+    name: "連鎖咖啡廳門市",
+    sub: "終端服務｜咖啡師研磨沖煮、內用與外帶",
+    desc: "座落於市區繁華十字路口，一樓為咖啡師研磨沖煮吧台與外帶窗口，二樓設有大片落地窗內用座位區。",
+    x: 40, z: -34,
+    w: 22, d: 18,
+    teleportPos: { x: 22, z: -34 },
+    lookAt: { x: 40, z: -34 },
+    roofColor: "#0f766e",
+    wallColor: "#fef3c7",
+    sourceQuotes: [
+      "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。",
+      "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。"
+    ],
+    floors: [
+      {
+        level: 1,
+        label: "1F 磨豆沖煮吧台與外帶取餐區",
+        connectorType: "木質迴旋雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "咖啡師操作磨豆機與義式/手沖設備現煮咖啡，服務外帶與點餐顧客。",
+        quote: "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。"
+      },
+      {
+        level: 2,
+        label: "2F 顧客內用雅座區與海景休憩廳",
+        connectorType: "木質迴旋雙跑樓梯（貫通 1F ↔ 2F）",
+        summary: "內用顧客端著剛沖煮好的咖啡沿樓梯上二樓入座，享受咖啡香氣與海島風光。",
+        quote: "4. 咖啡師在門市研磨沖煮咖啡，提供給前來內用或外帶的顧客。"
+      }
+    ]
+  }
+];
+
+const conceptLinks = [
+  {
+    fromId: "01",
+    toId: "02",
+    verb: "採收送往水洗 ➔",
+    color: "#22c55e",
+    sourceQuote: "1. 農民在山區咖啡園採收成熟果實，送往山腳下的水洗處理廠。"
+  },
+  {
+    fromId: "02",
+    toId: "03",
+    verb: "去皮日曬裝袋 ➔",
+    color: "#38bdf8",
+    sourceQuote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+  },
+  {
+    fromId: "03",
+    toId: "04",
+    verb: "運往市區烘焙 ➔",
+    color: "#f59e0b",
+    sourceQuote: "2. 處理廠去除果皮並日曬乾燥，將生豆裝袋運往市區烘焙工坊。"
+  },
+  {
+    fromId: "04",
+    toId: "05",
+    verb: "烘焙貨車配送 ➔",
+    color: "#fb7185",
+    sourceQuote: "3. 烘焙師依風味需求進行烘焙，完成後由貨車配送至連鎖咖啡廳。"
+  }
+];
+
+const TIME_SLOTS = {
+  "07:00": {
+    label: "07:00 晨間啟動",
+    skyTop: "#1e3a8a", skyBottom: "#fdba74", seaColor: "#0284c7",
+    islandGrass: "#3f7d20", ambient: 0.72, windowGlow: 0.35,
+    roadDensity: 0.65, boatActive: true,
+    note: "晨光初露：山區咖啡園農民開始採收成熟果實，首班生豆運輸船靠泊港口，咖啡廳晨間外帶人潮湧現。"
+  },
+  "13:00": {
+    label: "13:00 午間高峰",
+    skyTop: "#0369a1", skyBottom: "#bae6fd", seaColor: "#0ea5e9",
+    islandGrass: "#4d9428", ambient: 1.0, windowGlow: 0.08,
+    roadDensity: 1.0, boatActive: true,
+    note: "正午日照最強：水洗處理廠 2F 日曬場全面翻曬生豆，市區烘焙工坊滿載運轉，貨車密集配送至咖啡廳。"
+  },
+  "21:00": {
+    label: "21:00 夜間照明與值班",
+    skyTop: "#020617", skyBottom: "#1e1b4b", seaColor: "#082f49",
+    islandGrass: "#1a3812", ambient: 0.34, windowGlow: 0.95,
+    roadDensity: 0.35, boatActive: false,
+    note: "夜幕降臨：路燈與建築雙層暖黃窗燈亮起，烘焙工坊晚班杯測與連鎖咖啡廳 2F 內用區氣氛溫暖。"
+  }
+};
+
+/**
+ * ============================================================================
+ * 2. 離線 3D 軟體投影與光柵渲染引擎（零外部依賴，100% 離線可用）
+ * ============================================================================
+ */
+const canvas = document.getElementById("worldCanvas");
+const ctx = canvas.getContext("2d");
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+window.addEventListener("resize", () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+});
+
+// 狀態變數
+let currentTime = "07:00";
+let globalFloorView = "all"; // 'all' | '1' | '2'
+let selectedLocationId = null;
+let cardFloorView = "all";
+let moveMode = "walk";
+
+// 相機軌道與主角狀態（出生於有效島內幹道右側車道）
+const camera = {
+  targetX: 0,
+  targetY: 4,
+  targetZ: 4,
+  yaw: 0.62,
+  pitch: 0.56,
+  distance: 138
+};
+
+const player = {
+  x: 16,
+  z: -6,
+  yaw: 0,
+  color: "#facc15"
+};
+
+// 鍵盤與滑鼠控制
+const keys = {};
+window.addEventListener("keydown", e => { keys[e.key.toLowerCase()] = true; });
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+
+let isDragging = false;
+let dragMoved = false;
+let lastMouseX = 0, lastMouseY = 0;
+
+canvas.addEventListener("mousedown", e => {
+  isDragging = true;
+  dragMoved = false;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+window.addEventListener("mousemove", e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastMouseX;
+  const dy = e.clientY - lastMouseY;
+  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMoved = true;
+  camera.yaw -= dx * 0.0065;
+  camera.pitch = Math.max(0.22, Math.min(1.28, camera.pitch + dy * 0.0055));
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+window.addEventListener("mouseup", e => {
+  if (isDragging && !dragMoved) {
+    handleCanvasClick(e.clientX, e.clientY);
+  }
+  isDragging = false;
+});
+
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  camera.distance = Math.max(48, Math.min(230, camera.distance + e.deltaY * 0.08));
+}, { passive: false });
+
+// 3D 座標投影函式
+function project3D(x, y, z) {
+  const dx = x - camera.targetX;
+  const dy = y - camera.targetY;
+  const dz = z - camera.targetZ;
+
+  const cosY = Math.cos(camera.yaw), sinY = Math.sin(camera.yaw);
+  const rx = dx * cosY - dz * sinY;
+  const rz = dx * sinY + dz * cosY;
+
+  const cosP = Math.cos(camera.pitch), sinP = Math.sin(camera.pitch);
+  const ry = dy * cosP - rz * sinP;
+  const depth = dy * sinP + rz * cosP + camera.distance;
+
+  if (depth <= 5) return null;
+  const fov = Math.min(width, height) * 0.92;
+  const scale = fov / depth;
+  return {
+    x: width * 0.5 + rx * scale,
+    y: height * 0.52 - ry * scale,
+    scale,
+    depth
+  };
+}
+
+// 顏色明暗調整工具
+function shadeColor(hex, factor) {
+  const num = parseInt(hex.replace("#", ""), 16);
+  let r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+  let g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+  let b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
+// 繪製 3D 多邊形面板
+function drawPoly3D(pts, fill, stroke = null, lineWidth = 1, alpha = 1) {
+  const proj = pts.map(p => project3D(p[0], p[1], p[2]));
+  if (proj.some(p => !p)) return null;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.moveTo(proj[0].x, proj[0].y);
+  for (let i = 1; i < proj.length; i++) ctx.lineTo(proj[i].x, proj[i].y);
+  ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+  ctx.restore();
+  const avgDepth = proj.reduce((s, p) => s + p.depth, 0) / proj.length;
+  return { proj, avgDepth };
+}
+
+// 繪製 3D 長方體（支援半透明、線框、頂面與側面光源）
+function drawBox3D(cx, y0, cz, w, h, d, color, options = {}) {
+  const {
+    alpha = 1,
+    wireframe = false,
+    stroke = "rgba(15,23,42,0.45)",
+    ambient = 1,
+    windowGlow = 0,
+    hasWindows = false
+  } = options;
+
+  const hw = w * 0.5, hd = d * 0.5, y1 = y0 + h;
+  const p000 = [cx - hw, y0, cz - hd];
+  const p100 = [cx + hw, y0, cz - hd];
+  const p101 = [cx + hw, y0, cz + hd];
+  const p001 = [cx - hw, y0, cz + hd];
+  const p010 = [cx - hw, y1, cz - hd];
+  const p110 = [cx + hw, y1, cz - hd];
+  const p111 = [cx + hw, y1, cz + hd];
+  const p011 = [cx - hw, y1, cz + hd];
+
+  const faces = [
+    { pts: [p010, p110, p111, p011], shade: 1.05 * ambient, isTop: true },
+    { pts: [p001, p101, p111, p011], shade: 0.92 * ambient, side: "front" },
+    { pts: [p100, p101, p111, p110], shade: 0.78 * ambient, side: "right" },
+    { pts: [p000, p001, p011, p010], shade: 0.84 * ambient, side: "left" },
+    { pts: [p000, p100, p110, p010], shade: 0.70 * ambient, side: "back" }
+  ];
+
+  // 依視角排序面
+  faces.forEach(f => {
+    const mid = f.pts.reduce((acc, p) => [acc[0] + p[0]/4, acc[1] + p[1]/4, acc[2] + p[2]/4], [0,0,0]);
+    const pr = project3D(mid[0], mid[1], mid[2]);
+    f.depth = pr ? pr.depth : 9999;
+  });
+  faces.sort((a, b) => b.depth - a.depth);
+
+  faces.forEach(f => {
+    const fill = wireframe ? "rgba(148,163,184,0.08)" : shadeColor(color, f.shade);
+    const st = wireframe ? "rgba(125,211,252,0.55)" : stroke;
+    drawPoly3D(f.pts, fill, st, wireframe ? 1.1 : 0.8, alpha);
+
+    // 繪製樓層窗戶與夜間窗光
+    if (hasWindows && !f.isTop && !wireframe && alpha > 0.45) {
+      const winColor = windowGlow > 0.5
+        ? `rgba(253, 224, 71, ${0.4 + windowGlow * 0.55})`
+        : "rgba(186, 230, 253, 0.55)";
+      for (let t of [0.28, 0.72]) {
+        const b1 = lerp3(f.pts[0], f.pts[1], t - 0.1);
+        const b2 = lerp3(f.pts[0], f.pts[1], t + 0.1);
+        const u1 = [b1[0], y0 + h * 0.35, b1[2]];
+        const u2 = [b2[0], y0 + h * 0.35, b2[2]];
+        const u3 = [b2[0], y0 + h * 0.75, b2[2]];
+        const u4 = [b1[0], y0 + h * 0.75, b1[2]];
+        drawPoly3D([u1, u2, u3, u4], winColor, "rgba(15,23,42,0.5)", 0.6, alpha);
+      }
+    }
+  });
+}
+
+function lerp3(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/**
+ * ============================================================================
+ * 3. 海島地形、港口棧橋、道路路網與合理路線實體
+ * ============================================================================
+ */
+// 島內連續柏油道路節點（連接山區、處理廠、港口轉運站、烘焙工坊、咖啡廳）
+const roadSegments = [
+  { x1: -44, z1: -28, x2: -44, z2: 14 },  // 山區到山腳處理廠幹道
+  { x1: -44, z1: 14,  x2: 38,  z2: 14 },  // 東西向中央主幹道
+  { x1: -6,  z1: 14,  x2: -6,  z2: 42 },  // 轉運站與港口支線
+  { x1: 16,  z1: -34, x2: 16,  z2: 14 },  // 市區南北商業大道
+  { x1: 16,  z1: -34, x2: 40,  z2: -34 }  // 連鎖咖啡廳正門大道
+];
+
+// 動態行駛車輛（嚴格沿著島內柏油道路行駛，絕不入海）
+const vehicles = [
+  { route: [[-44,-26], [-44,14], [-6,14], [-6,34]], t: 0.1, speed: 0.0022, color: "#22c55e", label: "鮮果運豆車" },
+  { route: [[-6,34], [-6,14], [36,14]], t: 0.45, speed: 0.0024, color: "#f59e0b", label: "生豆貨車" },
+  { route: [[36,14], [16,14], [16,-34], [36,-34]], t: 0.72, speed: 0.0026, color: "#fb7185", label: "熟豆配送車" }
+];
+
+// 跨海生豆運輸船（嚴格沿著環海航道行駛並停靠南側港口棧橋，絕不衝上陸地）
+const cargoBoat = {
+  x: -6, z: 118, targetZ: 88, dir: -1, dockedTimer: 0
+};
+
+// 建築內部跨層 NPC（沿 1F 走廊 -> 跨層樓梯/電梯 -> 2F 走廊上下移動）
+const indoorWorkers = locationsData.map((loc, idx) => ({
+  locId: loc.id,
+  phase: idx * 1.3,
+  speed: 0.018 + idx * 0.002
+}));
+
+// 室外行人（嚴格沿人行道與港口棧橋移動）
+const pedestrians = [
+  { x1: 20, z1: -30, x2: 20, z2: 8, t: 0.2, dir: 1, color: "#38bdf8" },
+  { x1: -24, z1: 10, x2: 12, z2: 10, t: 0.6, dir: -1, color: "#a78bfa" },
+  { x1: -6, z1: 52, x2: -6, z2: 82, t: 0.3, dir: 1, color: "#fbbf24" } // 港口棧橋碼頭工人
+];
+
+// 計算有效的樓層檢視模式（結合全域按鈕與選中建築分頁）
+function getEffectiveFloorView(locId) {
+  if (selectedLocationId === locId && cardFloorView !== "all") return cardFloorView;
+  return globalFloorView;
+}
+
+/**
+ * ============================================================================
+ * 4. 繪製環海、海島陸地、港口碼頭、道路、雙層建築與有向動詞箭頭
+ * ============================================================================
+ */
+function drawIslandEnvironment(slot, tick) {
+  // 1. 天空漸層背景
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, slot.skyTop);
+  skyGrad.addColorStop(1, slot.skyBottom);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. 環海海域與動態海浪波紋
+  const seaQuad = [[-280, -0.5, -280], [280, -0.5, -280], [280, -0.5, 280], [-280, -0.5, 280]];
+  drawPoly3D(seaQuad, slot.seaColor, null, 0, 1);
+
+  // 海面波紋線
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.16)";
+  ctx.lineWidth = 1.2;
+  for (let r = 108; r <= 175; r += 22) {
+    ctx.beginPath();
+    let started = false;
+    for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.25) {
+      const wave = Math.sin(a * 6 + tick * 0.04 + r) * 1.8;
+      const p = project3D(Math.cos(a) * (r + wave), -0.3, Math.sin(a) * (r * 0.85 + wave));
+      if (p) {
+        if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+        else ctx.lineTo(p.x, p.y);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 3. 海島沙灘護岸與連續島嶼綠地（32 邊形橢圓海島）
+  const beachPts = [];
+  const grassPts = [];
+  const segs = 36;
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    beachPts.push([Math.cos(a) * (WORLD_CONFIG.islandRadiusX + 7), 0, Math.sin(a) * (WORLD_CONFIG.islandRadiusZ + 7)]);
+    grassPts.push([Math.cos(a) * WORLD_CONFIG.islandRadiusX, 0.35, Math.sin(a) * WORLD_CONFIG.islandRadiusZ]);
+  }
+  drawPoly3D(beachPts, "#eab308", "#ca8a04", 1.5, 0.92);
+  drawPoly3D(grassPts, slot.islandGrass, "#14532d", 1.5, 1);
+
+  // 北側山區咖啡園高地台階與咖啡樹叢
+  drawBox3D(-44, 0.35, -42, 38, 2.2, 30, "#2f6b18", { ambient: slot.ambient });
+  for (let tx = -58; tx <= -28; tx += 7) {
+    for (let tz = -54; tz <= -30; tz += 6) {
+      if (Math.abs(tx + 44) < 13 && Math.abs(tz + 42) < 11) continue;
+      drawBox3D(tx, 2.55, tz, 2.4, 2.2, 2.4, "#166534", { ambient: slot.ambient });
+      drawBox3D(tx + 0.5, 3.6, tz + 0.5, 0.8, 0.8, 0.8, "#dc2626", { ambient: slot.ambient }); // 成熟紅咖啡果
+    }
+  }
+
+  // 4. 南側海島港口碼頭棧橋、防波堤與貨櫃吊臂
+  // 防波堤
+  drawBox3D(-28, 0, 86, 22, 2.5, 5, "#64748b", { ambient: slot.ambient });
+  drawBox3D(16, 0, 86, 22, 2.5, 5, "#64748b", { ambient: slot.ambient });
+  // 木質棧橋延伸入海
+  drawBox3D(-6, 0.5, 68, 9, 1.2, 36, "#92400e", { ambient: slot.ambient });
+  // 港口紅色起重吊臂
+  drawBox3D(-12, 1.5, 78, 2.2, 14, 2.2, "#ea580c", { ambient: slot.ambient });
+  drawBox3D(-8, 14.5, 78, 12, 1.5, 1.5, "#f97316", { ambient: slot.ambient });
+
+  // 5. 島內連續雙向柏油道路網格與黃色中央分隔線
+  roadSegments.forEach(r => {
+    const isVert = Math.abs(r.x1 - r.x2) < 0.1;
+    const rw = 7.4;
+    let pts;
+    if (isVert) {
+      const zMin = Math.min(r.z1, r.z2) - rw * 0.5;
+      const zMax = Math.max(r.z1, r.z2) + rw * 0.5;
+      pts = [[r.x1 - rw*0.5, 0.45, zMin], [r.x1 + rw*0.5, 0.45, zMin], [r.x1 + rw*0.5, 0.45, zMax], [r.x1 - rw*0.5, 0.45, zMax]];
+    } else {
+      const xMin = Math.min(r.x1, r.x2) - rw * 0.5;
+      const xMax = Math.max(r.x1, r.x2) + rw * 0.5;
+      pts = [[xMin, 0.45, r.z1 - rw*0.5], [xMax, 0.45, r.z1 - rw*0.5], [xMax, 0.45, r.z1 + rw*0.5], [xMin, 0.45, r.z1 + rw*0.5]];
+    }
+    drawPoly3D(pts, "#334155", "#1e293b", 1, 1);
+
+    // 雙黃中央線
+    const pA = project3D(r.x1, 0.5, r.z1);
+    const pB = project3D(r.x2, 0.5, r.z2);
+    if (pA && pB) {
+      ctx.save();
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+}
+
+// 繪製至少兩層樓且具備清晰可見樓梯／電梯跨層通道的建築
+function drawMultiStoryBuilding(loc, slot, workerPhase) {
+  const baseH = loc.id === "01" ? 2.55 : 0.4;
+  const f1H = 6.2;
+  const f2H = 6.0;
+  const viewMode = getEffectiveFloorView(loc.id);
+  const isSelected = selectedLocationId === loc.id;
+
+  // 選中發光底座外框
+  if (isSelected) {
+    drawBox3D(loc.x, baseH - 0.1, loc.z, loc.w + 4, 0.4, loc.d + 4, "#fbbf24", { alpha: 0.75 });
+  }
+
+  // --- 1F 一樓樓板與內部設備 ---
+  drawBox3D(loc.x, baseH, loc.z, loc.w, 0.5, loc.d, "#94a3b8", { ambient: slot.ambient });
+  // 1F 內部作業機台／吧台設備（左側區域）
+  drawBox3D(loc.x - loc.w * 0.24, baseH + 0.5, loc.z - loc.d * 0.12, loc.w * 0.34, 2.8, loc.d * 0.42, "#475569", {
+    ambient: slot.ambient,
+    alpha: viewMode === "2" ? 0.35 : 0.95
+  });
+
+  // --- 實體可見跨層通道：雙跑樓梯（踏步階梯段）或透明電梯井（右側區域） ---
+  const stairX = loc.x + loc.w * 0.26;
+  const stairZ = loc.z;
+  const steps = 8;
+  for (let s = 0; s < steps; s++) {
+    const stepY = baseH + 0.5 + (s / steps) * f1H;
+    const stepZ = stairZ - loc.d * 0.28 + (s / steps) * (loc.d * 0.56);
+    drawBox3D(stairX, stepY, stepZ, 3.2, 0.75, 1.3, loc.id === "03" ? "#38bdf8" : "#f59e0b", {
+      ambient: Math.max(0.85, slot.ambient),
+      alpha: 0.98
+    });
+  }
+  // 轉運站額外繪製透明電梯井外框
+  if (loc.id === "03") {
+    drawBox3D(stairX, baseH + 0.5, stairZ, 4.2, f1H + f2H - 0.5, 5.2, "#bae6fd", {
+      wireframe: true, alpha: 0.85
+    });
+  }
+
+  // 1F 半透明外牆（切至 1F 時外牆自動轉為剖視透明，方便看清樓梯與室內）
+  drawBox3D(loc.x, baseH + 0.5, loc.z, loc.w, f1H - 0.5, loc.d, loc.wallColor, {
+    ambient: slot.ambient,
+    windowGlow: slot.windowGlow,
+    hasWindows: viewMode === "all",
+    wireframe: viewMode === "1",
+    alpha: viewMode === "1" ? 0.35 : (viewMode === "2" ? 0.3 : 0.88)
+  });
+
+  // --- 2F 二樓樓板、設備與屋頂（當切至 1F 時，2F 自動轉為線框幽靈剖視模式） ---
+  const y2 = baseH + f1H;
+  const ghost2F = viewMode === "1";
+
+  // 2F 樓板
+  drawBox3D(loc.x, y2, loc.z, loc.w, 0.45, loc.d, "#cbd5e1", {
+    ambient: slot.ambient,
+    wireframe: ghost2F,
+    alpha: ghost2F ? 0.22 : 0.96
+  });
+
+  // 2F 內部設備（日曬床 / 杯測桌 / 內用雅座）
+  if (!ghost2F) {
+    drawBox3D(loc.x - loc.w * 0.2, y2 + 0.45, loc.z, loc.w * 0.38, 2.2, loc.d * 0.48, "#eab308", {
+      ambient: slot.ambient,
+      alpha: 0.95
+    });
+  }
+
+  // 2F 外牆
+  drawBox3D(loc.x, y2 + 0.45, loc.z, loc.w, f2H - 0.45, loc.d, loc.wallColor, {
+    ambient: slot.ambient,
+    windowGlow: slot.windowGlow,
+    hasWindows: !ghost2F && viewMode !== "2",
+    wireframe: ghost2F || viewMode === "2",
+    alpha: ghost2F ? 0.14 : (viewMode === "2" ? 0.35 : 0.9)
+  });
+
+  // 屋頂（切至 1F 或 2F 時屋頂掀開/線框化，清楚俯瞰樓層內部）
+  const hideRoof = viewMode === "1" || viewMode === "2";
+  drawBox3D(loc.x, y2 + f2H, loc.z, loc.w + 1.2, 1.2, loc.d + 1.2, loc.roofColor, {
+    ambient: slot.ambient,
+    wireframe: hideRoof,
+    alpha: hideRoof ? 0.12 : 0.96
+  });
+
+  // --- 建築內跨層角色（沿 1F 走廊 -> 跨層樓梯 -> 2F 走廊上下移動） ---
+  const cycle = (Math.sin(workerPhase) + 1) * 0.5; // 0 = 1F, 1 = 2F
+  const wY = baseH + 0.6 + cycle * f1H;
+  const wZ = stairZ - loc.d * 0.26 + cycle * (loc.d * 0.52);
+  const wX = stairX - 0.6;
+  drawBox3D(wX, wY, wZ, 1.1, 2.2, 1.1, "#38bdf8", { ambient: 1.0 });
+  drawBox3D(wX, wY + 2.3, wZ, 0.9, 0.9, 0.9, "#fde68a", { ambient: 1.0 });
+}
+
+// 繪製有向動詞箭頭（點擊地標時，相連箭頭高對比發光加粗，未相連淡化至 0.18）
+function drawConceptArrows(tick) {
+  conceptLinks.forEach(link => {
+    const from = locationsData.find(l => l.id === link.fromId);
+    const to = locationsData.find(l => l.id === link.toId);
+    if (!from || !to) return;
+
+    const isConnected = !selectedLocationId || link.fromId === selectedLocationId || link.toId === selectedLocationId;
+    const isFocused = selectedLocationId && (link.fromId === selectedLocationId || link.toId === selectedLocationId);
+    const alpha = isConnected ? 1.0 : 0.16;
+
+    const p1 = project3D(from.x, 15.5, from.z);
+    const p2 = project3D(to.x, 15.5, to.z);
+    if (!p1 || !p2) return;
+
+    const midX = (from.x + to.x) * 0.5;
+    const midZ = (from.z + to.z) * 0.5;
+    const pMid = project3D(midX, 22, midZ);
+    if (!pMid) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = isFocused ? "#fde047" : link.color;
+    ctx.lineWidth = isFocused ? 4.5 : 2.6;
+    if (isFocused) {
+      ctx.shadowColor = link.color;
+      ctx.shadowBlur = 14;
+    }
+
+    // 繪製二次貝茲曲線有向連線
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(pMid.x, pMid.y, p2.x, p2.y);
+    ctx.stroke();
+
+    // 計算終點切線方向繪製實心箭頭
+    const angle = Math.atan2(p2.y - pMid.y, p2.x - pMid.x);
+    const headLen = isFocused ? 14 : 10;
+    ctx.fillStyle = isFocused ? "#fde047" : link.color;
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p2.x - headLen * Math.cos(angle - 0.42), p2.y - headLen * Math.sin(angle - 0.42));
+    ctx.lineTo(p2.x - headLen * Math.cos(angle + 0.42), p2.y - headLen * Math.sin(angle + 0.42));
+    ctx.closePath();
+    ctx.fill();
+
+    // 動詞標籤膠囊
+    const lx = (p1.x + 2 * pMid.x + p2.x) * 0.25;
+    const ly = (p1.y + 2 * pMid.y + p2.y) * 0.25;
+    ctx.font = isFocused ? "bold 12.5px sans-serif" : "600 11px sans-serif";
+    const tw = ctx.measureText(link.verb).width + 14;
+    ctx.fillStyle = isFocused ? "rgba(15, 23, 42, 0.96)" : "rgba(15, 23, 42, 0.82)";
+    ctx.strokeStyle = isFocused ? "#fde047" : link.color;
+    ctx.lineWidth = isFocused ? 1.8 : 1;
+    roundRect(ctx, lx - tw * 0.5, ly - 11, tw, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isFocused ? "#fef08a" : "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(link.verb, lx, ly);
+    ctx.restore();
+  });
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// 儲存建築標籤螢幕座標供點擊偵測
+let screenHitTargets = [];
+
+function drawLocationBadges() {
+  screenHitTargets = [];
+  locationsData.forEach(loc => {
+    const baseH = loc.id === "01" ? 2.55 : 0.4;
+    const p = project3D(loc.x, baseH + 15.5, loc.z);
+    if (!p) return;
+
+    const isSelected = selectedLocationId === loc.id;
+    const text = `${loc.id} ${loc.name}`;
+    ctx.save();
+    ctx.font = "bold 12px sans-serif";
+    const tw = ctx.measureText(text).width + 20;
+    const bx = p.x - tw * 0.5;
+    const by = p.y - 24;
+
+    ctx.fillStyle = isSelected ? "#f59e0b" : "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = isSelected ? "#fef08a" : "rgba(148, 163, 184, 0.55)";
+    ctx.lineWidth = isSelected ? 2 : 1.2;
+    roundRect(ctx, bx, by, tw, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSelected ? "#0f172a" : "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, p.x, by + 12);
+    ctx.restore();
+
+    screenHitTargets.push({
+      id: loc.id,
+      x: bx - 14,
+      y: by - 10,
+      w: tw + 28,
+      h: 65
+    });
+  });
+}
+
+/**
+ * ============================================================================
+ * 5. 動態更新（車輛、跨海運輸船、樓梯員工、主角移動）
+ * ============================================================================
+ */
+function updateSimulation(slot) {
+  // 1. 主角鍵盤軸向移動（限制於海島安全陸域內，避免走入海中）
+  const speed = (moveMode === "walk" ? 0.35 : moveMode === "bike" ? 0.55 : moveMode === "scooter" ? 0.75 : 0.95) * (keys["shift"] ? 1.65 : 1);
+  let vx = 0, vz = 0;
+  if (keys["w"] || keys["arrowup"]) { vx -= Math.sin(camera.yaw); vz -= Math.cos(camera.yaw); }
+  if (keys["s"] || keys["arrowdown"]) { vx += Math.sin(camera.yaw); vz += Math.cos(camera.yaw); }
+  if (keys["a"] || keys["arrowleft"]) { vx -= Math.cos(camera.yaw); vz += Math.sin(camera.yaw); }
+  if (keys["d"] || keys["arrowright"]) { vx += Math.cos(camera.yaw); vz -= Math.sin(camera.yaw); }
+
+  if (vx !== 0 || vz !== 0) {
+    const len = Math.hypot(vx, vz);
+    const nx = player.x + (vx / len) * speed;
+    const nz = player.z + (vz / len) * speed;
+    // 海島陸地邊界約束
+    const normDist = (nx * nx) / (92 * 92) + (nz * nz) / (76 * 76);
+    if (normDist < 1.0) {
+      player.x = nx;
+      player.z = nz;
+      camera.targetX = player.x;
+      camera.targetZ = player.z;
+    }
+  }
+
+  // 2. 更新道路車輛位置
+  vehicles.forEach((v, idx) => {
+    if (slot.roadDensity < 0.5 && idx === 1) return; // 夜間減少班次
+    v.t = (v.t + v.speed * slot.roadDensity) % 1;
+    const segCount = v.route.length - 1;
+    const scaled = v.t * segCount;
+    const i = Math.min(segCount - 1, Math.floor(scaled));
+    const localT = scaled - i;
+    const pA = v.route[i], pB = v.route[i + 1];
+    v.x = pA[0] + (pB[0] - pA[0]) * localT;
+    v.z = pA[1] + (pB[1] - pA[1]) * localT;
+    drawBox3D(v.x, 0.6, v.z, 3.8, 2.2, 2.4, v.color, { ambient: 1.0 });
+    drawBox3D(v.x, 2.8, v.z, 2.4, 0.8, 2.0, "#f8fafc", { ambient: 1.0 });
+  });
+
+  // 3. 更新跨海生豆貨船（沿航道停靠港口棧橋）
+  if (slot.boatActive) {
+    if (cargoBoat.dockedTimer > 0) {
+      cargoBoat.dockedTimer--;
+    } else {
+      cargoBoat.z += cargoBoat.dir * 0.22;
+      if (cargoBoat.z <= 89) { cargoBoat.z = 89; cargoBoat.dir = 1; cargoBoat.dockedTimer = 110; }
+      if (cargoBoat.z >= 145) { cargoBoat.z = 145; cargoBoat.dir = -1; }
+    }
+  }
+  drawBox3D(cargoBoat.x, -0.2, cargoBoat.z, 7.5, 2.4, 16, "#1e293b", { ambient: slot.ambient });
+  drawBox3D(cargoBoat.x, 2.2, cargoBoat.z - 2, 5.2, 2.2, 5.5, "#d97706", { ambient: slot.ambient }); // 生豆貨櫃
+
+  // 4. 更新室外人行道行人
+  pedestrians.forEach(ped => {
+    ped.t += 0.004 * ped.dir;
+    if (ped.t > 1 || ped.t < 0) ped.dir *= -1;
+    const px = ped.x1 + (ped.x2 - ped.x1) * ped.t;
+    const pz = ped.z1 + (ped.z2 - ped.z1) * ped.t;
+    drawBox3D(px, 0.6, pz, 1.0, 2.1, 1.0, ped.color, { ambient: 1.0 });
+  });
+
+  // 5. 繪製主角與所選載具
+  const pColor = moveMode === "walk" ? "#facc15" : moveMode === "bike" ? "#34d399" : moveMode === "scooter" ? "#38bdf8" : "#f43f5e";
+  drawBox3D(player.x, 0.6, player.z, moveMode === "car" ? 3.6 : 1.4, moveMode === "car" ? 2.2 : 2.5, moveMode === "car" ? 2.4 : 1.4, pColor, { ambient: 1.0 });
+}
+
+/**
+ * ============================================================================
+ * 6. UI 互動、地標資訊卡、樓層切換與教材原句證據綁定
+ * ============================================================================
+ */
+const locationSelect = document.getElementById("locationSelect");
+locationsData.forEach(loc => {
+  const opt = document.createElement("option");
+  opt.value = loc.id;
+  opt.textContent = `${loc.id} ${loc.name}`;
+  locationSelect.appendChild(opt);
+});
+
+locationSelect.addEventListener("change", e => {
+  if (e.target.value) selectLocation(e.target.value);
+  else closeLocationCard();
+});
+
+function handleCanvasClick(mx, my) {
+  for (let i = screenHitTargets.length - 1; i >= 0; i--) {
+    const t = screenHitTargets[i];
+    if (mx >= t.x && mx <= t.x + t.w && my >= t.y && my <= t.y + t.h) {
+      selectLocation(t.id);
+      return;
+    }
+  }
+}
+
+function selectLocation(id) {
+  const loc = locationsData.find(l => l.id === id);
+  if (!loc) return;
+  selectedLocationId = id;
+  cardFloorView = "all";
+  locationSelect.value = id;
+
+  document.getElementById("cardId").textContent = `NODE ${loc.id} ｜ 雙層建築`;
+  document.getElementById("cardTitle").textContent = loc.name;
+  document.getElementById("cardSub").textContent = loc.sub;
+  document.getElementById("cardDesc").textContent = loc.desc;
+
+  updateCardFloorTabs(loc);
+  renderEvidenceBlock(loc);
+  document.getElementById("infoCard").classList.add("open");
+}
+
+function updateCardFloorTabs(loc) {
+  document.querySelectorAll(".floor-tab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.cfloor === cardFloorView);
+  });
+
+  const box = document.getElementById("floorDetailBox");
+  if (cardFloorView === "all") {
+    box.innerHTML = loc.floors.map(f => `
+      <div style="margin-bottom:8px;">
+        <strong style="color:#7dd3fc;">${f.label}</strong><br/>
+        <span>${f.summary}</span>
+      </div>
+    `).join("") + `<div class="connector-tag">🪜 跨層通道：${loc.floors[0].connectorType}</div>`;
+  } else {
+    const f = loc.floors.find(item => String(item.level) === cardFloorView) || loc.floors[0];
+    box.innerHTML = `
+      <strong style="color:#38bdf8; font-size:13.5px;">${f.label}</strong>
+      <p style="margin-top:4px;">${f.summary}</p>
+      <div class="connector-tag">🪜 跨層通道：${f.connectorType}</div>
+      <div style="margin-top:6px; font-size:11.5px; color:#a7f3d0;">對應教材原句：「${f.quote}」</div>
+    `;
+  }
+}
+
+function renderEvidenceBlock(loc) {
+  const qContainer = document.getElementById("quotesContainer");
+  qContainer.innerHTML = loc.sourceQuotes.map(q => `<div class="quote-item">${q}</div>`).join("");
+
+  const incoming = conceptLinks.filter(l => l.toId === loc.id);
+  const outgoing = conceptLinks.filter(l => l.fromId === loc.id);
+  let relHtml = "";
+
+  incoming.forEach(l => {
+    const src = locationsData.find(x => x.id === l.fromId);
+    relHtml += `<div style="margin-top:5px;"><span class="rel-pill">連入 ${l.verb}</span> 來自 <b>${src.name}</b><br/><span style="color:#94a3b8; font-size:11px;">依據：「${l.sourceQuote}」</span></div>`;
+  });
+  outgoing.forEach(l => {
+    const dst = locationsData.find(x => x.id === l.toId);
+    relHtml += `<div style="margin-top:5px;"><span class="rel-pill">連出 ${l.verb}</span> 前往 <b>${dst.name}</b><br/><span style="color:#94a3b8; font-size:11px;">依據：「${l.sourceQuote}」</span></div>`;
+  });
+
+  document.getElementById("relationsContainer").innerHTML = relHtml;
+}
+
+function closeLocationCard() {
+  selectedLocationId = null;
+  cardFloorView = "all";
+  locationSelect.value = "";
+  document.getElementById("infoCard").classList.remove("open");
+}
+
+document.getElementById("closeCardBtn").addEventListener("click", closeLocationCard);
+
+document.querySelectorAll(".floor-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    cardFloorView = btn.dataset.cfloor;
+    const loc = locationsData.find(l => l.id === selectedLocationId);
+    if (loc) updateCardFloorTabs(loc);
+  });
+});
+
+document.getElementById("teleportBtn").addEventListener("click", () => {
+  const loc = locationsData.find(l => l.id === selectedLocationId);
+  if (!loc) return;
+  player.x = loc.teleportPos.x;
+  player.z = loc.teleportPos.z;
+  camera.targetX = loc.lookAt.x;
+  camera.targetZ = loc.lookAt.z;
+  camera.distance = 72;
+});
+
+// 全域三時段按鈕
+document.querySelectorAll(".time-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentTime = btn.dataset.time;
+    document.querySelectorAll(".time-btn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+// 全域樓層剖視按鈕
+document.querySelectorAll(".floor-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    globalFloorView = btn.dataset.floor;
+    document.querySelectorAll(".floor-btn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+// 載具切換按鈕
+document.querySelectorAll(".v-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    moveMode = btn.dataset.mode;
+    document.querySelectorAll(".v-btn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+/**
+ * ============================================================================
+ * 7. 主渲染迴圈
+ * ============================================================================
+ */
+let tick = 0;
+function animate() {
+  tick++;
+  const slot = TIME_SLOTS[currentTime];
+
+  drawIslandEnvironment(slot, tick);
+
+  // 依相機深度由遠至近排序繪製雙層建築
+  const sortedLocs = [...locationsData].sort((a, b) => {
+    const pa = project3D(a.x, 4, a.z);
+    const pb = project3D(b.x, 4, b.z);
+    return (pb ? pb.depth : 0) - (pa ? pa.depth : 0);
+  });
+
+  sortedLocs.forEach(loc => {
+    const w = indoorWorkers.find(item => item.locId === loc.id);
+    w.phase += w.speed;
+    drawMultiStoryBuilding(loc, slot, w.phase);
+  });
+
+  updateSimulation(slot);
+  drawConceptArrows(tick);
+  drawLocationBadges();
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
